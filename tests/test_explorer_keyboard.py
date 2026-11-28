@@ -27,14 +27,12 @@ class ExplorerKeyboardRegressionTests(unittest.TestCase):
 
     def test_keyboard_uses_same_open_logic_as_button(self):
         self.assertIn('MakeButton("Open selected", () => _ = OpenSelectedAsync())', MAIN)
-        self.assertTrue(
-            re.search(
-                r"FileListOnKeyDown\\(object\\? sender, KeyEventArgs e\\).*?"
-                r"await OpenSelectedAsync\\(\\);",
-                MAIN,
-                re.S,
-            )
-        )
+        # Scope the assertion to the actual Enter handler, not the whole file.
+        # Avoid fragile regex escaping of C# punctuation.
+        handler_start = MAIN.index("private async void FileListOnKeyDown(")
+        handler_end = MAIN.index("private async Task OpenSelectedAsync(", handler_start)
+        handler_body = MAIN[handler_start:handler_end]
+        self.assertIn("await OpenSelectedAsync();", handler_body)
 
     def test_directory_navigation_stays_in_explorer(self):
         self.assertTrue(re.search(
