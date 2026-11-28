@@ -1,0 +1,26 @@
+# Maintainer: RudyVim project
+pkgname=rudyvim-csharp
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='RudyVim experimental C# desktop editor (not full Neovim)'
+arch=('x86_64')
+url='https://github.com/RudyTwo/RudyEdit'
+license=('custom') # Licensing decision pending; see docs/LICENSING.md
+depends=('fontconfig' 'libx11' 'libice' 'libsm' 'libxext' 'libxrender')
+options=('!strip')
+source=()
+sha256sums=()
+
+package() {
+  local project_root="${startdir}/../.."
+  local binaries="${project_root}/dist/linux-x64"
+  if [[ ! -x "${binaries}/RudyVim" ]]; then
+    echo 'Missing dist/linux-x64/RudyVim; run build/build-manjaro.sh first.' >&2
+    return 1
+  fi
+  install -dm755 "${pkgdir}/opt/rudyvim"
+  cp -a "${binaries}/." "${pkgdir}/opt/rudyvim/"
+  install -Dm755 "${startdir}/rudyvim" "${pkgdir}/usr/bin/rudyvim"
+  install -Dm644 "${startdir}/rudyvim.desktop" "${pkgdir}/usr/share/applications/rudyvim.desktop"
+  install -Dm644 "${project_root}/docs/LICENSING.md" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSING.md"
+}

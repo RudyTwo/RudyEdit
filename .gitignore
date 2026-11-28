@@ -1,0 +1,36 @@
+# Compilers and build outputs
+**/bin/
+**/obj/
+dist/
+artifacts/
+test-results/
+TestResults/
+*.pkg.tar.zst
+*.nupkg
+*.snupkg
+
+# Editors and OS
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+.DS_Store
+Thumbs.db
+
+# Environment-specific configuration and secrets
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+*.snk
+**/secrets.json
+**/appsettings.Development.json
+
+# Python artifacts
+__pycache__/
+.pytest_cache/
+*.pyc
