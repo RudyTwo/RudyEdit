@@ -1,0 +1,121 @@
+name: RudyEdit CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-tests:
+    name: Core tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Static project checks
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Compile C# core and desktop
+        run: dotnet build src/RudyVim.Desktop/RudyVim.Desktop.csproj --configuration Release
+      - name: Execute core regression tests and create JUnit reports
+        run: python scripts/run_core_tests.py --results-dir test-results/${{ runner.os }}
+      - name: Upload test results even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: core-test-results-${{ runner.os }}
+          path: test-results/${{ runner.os }}/
+          if-no-files-found: warn
+
+  package-windows:
+    name: Windows installer (x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Ensure Inno Setup is available
+        shell: pwsh
+        run: |
+          $iscc = Get-Command ISCC.exe -ErrorAction SilentlyContinue
+          if (-not $iscc -and -not (Test-Path (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'))) {
+            choco install innosetup --no-progress -y
+          }
+      - name: Compile Windows app and setup (independent of tests)
+        shell: pwsh
+        run: ./build/Build-Windows.ps1 -SkipTests
+      - name: Check packaged Windows files
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'dist/windows-x64/RudyVim.exe')) { throw 'Missing GUI EXE' }
+          if (-not (Get-ChildItem dist/installers/*.exe -ErrorAction SilentlyContinue)) { throw 'Missing Setup EXE' }
+      - name: Upload Windows build and installer
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RudyEdit-Windows-x64-development
+          path: |
+            dist/windows-x64/**
+            dist/installers/*.exe
+          if-no-files-found: warn
+
+  package-linux:
+    name: Linux + pacman package (x64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Publish Linux self-contained GUI
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet publish src/RudyVim.Desktop/RudyVim.Desktop.csproj -c Release -r linux-x64 --self-contained true \
+            -p:PublishSingleFile=true -p:PublishTrimmed=false -p:IncludeNativeLibrariesForSelfExtract=true \
+            -o dist/linux-x64
+          chmod +x dist/linux-x64/RudyVim
+          tar -czf dist/RudyEdit-linux-x64-portable.tar.gz -C dist linux-x64
+      - name: Install tools for headless GUI startup check
+        run: sudo apt-get update && sudo apt-get install -y xvfb fontconfig libx11-6 libxext6 libxrender1 libice6 libsm6
+      - name: GUI process startup smoke test (not full GUI automation)
+        run: xvfb-run -a python3 scripts/gui_smoke.py dist/linux-x64/RudyVim --seconds 5
+      - name: Assemble Manjaro-oriented pacman package in Arch Linux container
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp -v "$PWD:/workspace" -w /workspace/packaging/manjaro \
+            archlinux:base-devel bash -c 'makepkg -f --noconfirm --nodeps'
+          mkdir -p dist/installers
+          cp packaging/manjaro/*.pkg.tar.zst dist/installers/
+          test -n "$(find dist/installers -maxdepth 1 -name '*.pkg.tar.zst' -print -quit)"
+      - name: Upload Linux and pacman packages
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: RudyEdit-Linux-x64-Manjaro-development
+          path: |
+            dist/linux-x64/**
+            dist/RudyEdit-linux-x64-portable.tar.gz
+            dist/installers/*.pkg.tar.zst
+          if-no-files-found: warn

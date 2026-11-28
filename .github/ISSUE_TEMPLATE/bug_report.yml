@@ -1,0 +1,39 @@
+name: Bug report
+description: Report a repeatable RudyEdit issue
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: 'Please avoid posting sensitive documents, tokens, or personal paths. Attach test fixtures only if they are safe to share publicly.'
+  - type: input
+    id: version
+    attributes:
+      label: Application version / commit
+      description: Include GitHub Actions run number or commit SHA, if available.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [Windows 11, Manjaro Linux, Ubuntu/Linux CI, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Describe exact keys/clicks and non-private test files.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error messages / diagnostic references
+      description: Include sanitized logs or URLs to CI job artifacts.

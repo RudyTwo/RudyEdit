@@ -1,0 +1,11 @@
+RudyVim C# Rewrite: Milestone 0.1
+=================================
+
+A new editor written in C#, with a basic desktop interface.
+
+Press i to type. Press Esc for Normal mode.
+Try h, j, k, l, w, b, gg and G to move.
+Type :w and press Enter to save.
+Use /word Enter to search.
+
+This is the foundation, not a complete Neovim replacement.

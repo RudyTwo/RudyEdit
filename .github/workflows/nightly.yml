@@ -1,0 +1,35 @@
+name: RudyEdit Nightly Tests
+
+on:
+  schedule:
+    - cron: '15 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  nightly-core:
+    name: Nightly core regression (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run core suite and generate reports
+        run: python scripts/run_core_tests.py --results-dir test-results/${{ runner.os }}
+      - name: Upload diagnostic reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-results-${{ runner.os }}
+          path: test-results/${{ runner.os }}/
+          if-no-files-found: warn
