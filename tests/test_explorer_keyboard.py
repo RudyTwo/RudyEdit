@@ -27,13 +27,13 @@ class ExplorerKeyboardRegressionTests(unittest.TestCase):
 
     def test_keyboard_uses_same_open_logic_as_button(self):
         self.assertIn('MakeButton("Open selected", () => _ = OpenSelectedAsync())', MAIN)
-        self.assertRegex(
-            MAIN,
-            r"FileListOnKeyDown.*?await OpenSelectedAsync\(\);.*?private async Task OpenSelectedAsync",
-            # DOTALL is handled via the flags overload below
-        ) if False else self.assertTrue(
-            re.search(r"FileListOnKeyDown\(object\? sender, KeyEventArgs e\).*?"
-                      r"await OpenSelectedAsync\(\);", MAIN, re.S)
+        self.assertTrue(
+            re.search(
+                r"FileListOnKeyDown\\(object\\? sender, KeyEventArgs e\\).*?"
+                r"await OpenSelectedAsync\\(\\);",
+                MAIN,
+                re.S,
+            )
         )
 
     def test_directory_navigation_stays_in_explorer(self):
