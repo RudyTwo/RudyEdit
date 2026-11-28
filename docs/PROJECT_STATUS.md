@@ -16,3 +16,9 @@
 - Added targeted regression cases covering surrogate-pair emoji, combining marks, undo/redo, selection and the existing `ii` mapping.
 - **Limitations:** Unicode-aware word motions, bidirectional display, IME composition, tab-display widths, long-line performance and Neovim command parity require further work. Do not describe this as completed 1.0 or full Unicode editing support.
 - The Milestone 0.2 changes should remain on a development pull request until Windows and Linux CI checks pass, followed by manual GUI acceptance tests.
+
+## Manjaro QA: explorer Enter key (PR #2)
+
+- User validation: all previously suggested core/manual checks passed on Manjaro except the explorer required clicking **Open selected** instead of Enter.
+- Update: wire the explorer ListBox Enter key to the existing open-selected path; preserve list focus after entering a directory and return to editor on file open.
+- Source regression guards and a manual acceptance checklist added. Native Manjaro and Windows revalidation of the change is still pending.

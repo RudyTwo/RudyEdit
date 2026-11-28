@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -91,6 +92,9 @@ public sealed class MainWindow : Window
             FontSize = 13,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
+        // Handle Enter before a focused ListBoxItem can consume it.
+        // Arrow keys retain Avalonia's standard list navigation behavior.
+        _fileList.AddHandler(InputElement.KeyDownEvent, FileListOnKeyDown, RoutingStrategies.Tunnel);
         var explorerContent = new DockPanel();
         DockPanel.SetDock(explorerHeader, Dock.Top);
         explorerContent.Children.Add(explorerHeader);
@@ -208,6 +212,14 @@ public sealed class MainWindow : Window
         Refresh();
     }
 
+    private async void FileListOnKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None) return;
+        e.Handled = true;
+        // Match the existing Open selected button for files and directories.
+        await OpenSelectedAsync();
+    }
+
     private async Task OpenSelectedAsync()
     {
         if (_fileList.SelectedIndex < 0 || _fileList.SelectedIndex >= _entries.Count) return;
@@ -216,8 +228,13 @@ public sealed class MainWindow : Window
         {
             _directory = item.Path;
             RefreshExplorer();
+            // Keep keyboard navigation inside the explorer after entering a folder.
+            _fileList.SelectedIndex = _entries.Count > 0 ? 0 : -1;
+            _fileList.Focus();
+            return;
         }
-        else await OpenFileAsync(item.Path);
+
+        await OpenFileAsync(item.Path);
         _inputSurface.Focus();
     }
 
@@ -415,7 +432,8 @@ public sealed class MainWindow : Window
         text-element deletion and movement are protected, but complex
         IME behavior and Unicode word motions still need work.
 
-        Open files from the explorer with 'Open selected'.
+        File explorer: select with mouse or Up/Down arrows; press Enter
+        to open a file or enter a folder. 'Open selected' is optional.
         """;
 
     private void Refresh()
