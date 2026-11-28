@@ -411,8 +411,9 @@ public sealed class MainWindow : Window
 
         Limitations: this is not full Neovim. No Vimscript, Lua plugins,
         LSP, tree-sitter, macros, buffers/tabs, registers, split panes,
-        syntax coloring or Neovim API yet. Unicode editing uses UTF-16
-        positions and needs grapheme-aware improvements.
+        syntax coloring or Neovim API yet. Columns use UTF-16 offsets;
+        text-element deletion and movement are protected, but complex
+        IME behavior and Unicode word motions still need work.
 
         Open files from the explorer with 'Open selected'.
         """;
