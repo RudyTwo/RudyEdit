@@ -1,13 +1,20 @@
 name: RudyEdit Nightly and Major-Change Tests
 
 # Scheduled runs are only active on GitHub's default branch (main).
-# Label a PR "major-change" to run the fuller checks on that PR before merge.
+# Substantive code/build/test PR changes automatically run this extended suite.
 on:
   schedule:
     - cron: '15 7 * * *'
   workflow_dispatch:
   pull_request:
-    types: [opened, reopened, synchronize, labeled, ready_for_review]
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'build/**'
+      - 'packaging/**'
+      - '.github/workflows/**'
 
 permissions:
   contents: read
@@ -19,7 +26,6 @@ concurrency:
 jobs:
   regression:
     name: Extended regression (${{ matrix.os }})
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'major-change')
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -51,7 +57,6 @@ jobs:
 
   linux-gui-smoke:
     name: Linux GUI startup smoke (Xvfb)
-    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'major-change')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
