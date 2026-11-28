@@ -1,17 +1,27 @@
-name: RudyEdit Nightly Tests
+name: RudyEdit Nightly and Major-Change Tests
 
+# Scheduled runs are only active on GitHub's default branch (main).
+# Label a PR "major-change" to run the fuller checks on that PR before merge.
 on:
   schedule:
     - cron: '15 7 * * *'
   workflow_dispatch:
+  pull_request:
+    types: [opened, reopened, synchronize, labeled, ready_for_review]
 
 permissions:
   contents: read
 
+concurrency:
+  group: extended-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  nightly-core:
-    name: Nightly core regression (${{ matrix.os }})
+  regression:
+    name: Extended regression (${{ matrix.os }})
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'major-change')
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -24,12 +34,55 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Run core suite and generate reports
+      - name: Verify project structure and CI regression tests
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Compile editor core and graphical desktop
+        run: dotnet build src/RudyVim.Desktop/RudyVim.Desktop.csproj --configuration Release
+      - name: Execute editing engine regression tests and generate reports
         run: python scripts/run_core_tests.py --results-dir test-results/${{ runner.os }}
-      - name: Upload diagnostic reports
+      - name: Upload diagnostic reports even on failure
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: nightly-results-${{ runner.os }}
+          name: extended-core-${{ runner.os }}
           path: test-results/${{ runner.os }}/
           if-no-files-found: warn
+          retention-days: 30
+
+  linux-gui-smoke:
+    name: Linux GUI startup smoke (Xvfb)
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'major-change')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Publish Linux self-contained desktop
+        shell: bash
+        run: |
+          set -euo pipefail
+          dotnet publish src/RudyVim.Desktop/RudyVim.Desktop.csproj -c Release -r linux-x64 --self-contained true \
+            -p:PublishSingleFile=true -p:PublishTrimmed=false -p:IncludeNativeLibrariesForSelfExtract=true \
+            -o dist/linux-x64
+          chmod +x dist/linux-x64/RudyVim
+      - name: Install headless display dependencies
+        run: sudo apt-get update && sudo apt-get install -y xvfb fontconfig libx11-6 libxext6 libxrender1 libice6 libsm6
+      - name: Confirm GUI process starts and remains alive
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p test-results/gui-linux
+          xvfb-run -a python3 scripts/gui_smoke.py dist/linux-x64/RudyVim --seconds 5 2>&1 | tee test-results/gui-linux/smoke.log
+      - name: Upload Linux GUI diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: extended-gui-linux
+          path: test-results/gui-linux/
+          if-no-files-found: warn
+          retention-days: 30
