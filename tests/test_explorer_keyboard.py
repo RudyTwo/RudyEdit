@@ -84,7 +84,8 @@ class ExplorerKeyboardRegressionTests(unittest.TestCase):
         )
 
     def test_help_documents_enter_behavior(self):
-        self.assertIn("to open a file or enter a folder", MAIN)
+        self.assertIn("File explorer: select with mouse or Up/Down arrows; press Enter", MAIN)
+        self.assertIn("or double-click a file or folder to open it.", MAIN)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
