@@ -11,6 +11,35 @@ ROOT = Path(__file__).resolve().parents[1]
 MAIN = (ROOT / "src/RudyVim.Desktop/MainWindow.cs").read_text(encoding="utf-8")
 
 class ExplorerKeyboardRegressionTests(unittest.TestCase):
+    def test_double_tap_is_wired_to_list(self):
+        self.assertIn("_fileList.DoubleTapped += FileListOnDoubleTapped;", MAIN)
+
+    def test_double_tap_handler_uses_pointer_target(self):
+        begin = MAIN.index("private async void FileListOnDoubleTapped(")
+        end = MAIN.index("private async Task OpenSelectedAsync(", begin)
+        handler = MAIN[begin:end]
+        self.assertIn("(e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)", handler)
+        self.assertIn("if (item is null) return;", handler)
+        self.assertIn("_fileList.IndexFromContainer(item)", handler)
+        self.assertIn("if (index < 0 || index >= _entries.Count) return;", handler)
+        self.assertIn("_fileList.SelectedIndex = index;", handler)
+        self.assertIn("await OpenSelectedAsync();", handler)
+
+    def test_double_tap_does_not_activate_blank_area(self):
+        begin = MAIN.index("private async void FileListOnDoubleTapped(")
+        end = MAIN.index("private async Task OpenSelectedAsync(", begin)
+        handler = MAIN[begin:end]
+        self.assertLess(handler.index("if (item is null) return;"), handler.index("await OpenSelectedAsync();"))
+        self.assertLess(handler.index("if (index < 0 || index >= _entries.Count) return;"),
+                        handler.index("await OpenSelectedAsync();"))
+
+    def test_double_tap_uses_shared_open_selected_routine(self):
+        self.assertIn('MakeButton("Open selected", () => _ = OpenSelectedAsync())', MAIN)
+        self.assertIn("await OpenSelectedAsync();", MAIN)
+
+    def test_double_tap_documented_in_help(self):
+        self.assertIn("or double-click a file or folder to open it.", MAIN)
+
     def test_enter_wired_to_list_in_tunnel(self):
         self.assertIn(
             "_fileList.AddHandler(InputElement.KeyDownEvent, FileListOnKeyDown, RoutingStrategies.Tunnel);",

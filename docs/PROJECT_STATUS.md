@@ -22,3 +22,9 @@
 - User validation: all previously suggested core/manual checks passed on Manjaro except the explorer required clicking **Open selected** instead of Enter.
 - Update: wire the explorer ListBox Enter key to the existing open-selected path; preserve list focus after entering a directory and return to editor on file open.
 - Source regression guards and a manual acceptance checklist added. Native Manjaro and Windows revalidation of the change is still pending.
+
+## File manager double-click input (PR #2)
+
+- Windows 11 and Manjaro 0.2 beta installed and core manual checks passed per user report; missing double-click activation reported on both platforms.
+- Fix: use Avalonia `DoubleTapped`, resolve the clicked `ListBoxItem`, and forward to the shared file/folder open function. Empty-space double clicks are ignored.
+- Expanded source-level regression coverage and manual acceptance cases. Real Windows 11/Manjaro double-click testing of the new build remains **pending**.

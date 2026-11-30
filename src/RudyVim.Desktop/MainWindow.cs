@@ -7,6 +7,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 using RudyVim.Core;
 
 namespace RudyVim.Desktop;
@@ -95,6 +96,8 @@ public sealed class MainWindow : Window
         // Handle Enter before a focused ListBoxItem can consume it.
         // Arrow keys retain Avalonia's standard list navigation behavior.
         _fileList.AddHandler(InputElement.KeyDownEvent, FileListOnKeyDown, RoutingStrategies.Tunnel);
+        // Mouse, touch, and pen gestures activate only the item actually double-tapped.
+        _fileList.DoubleTapped += FileListOnDoubleTapped;
         var explorerContent = new DockPanel();
         DockPanel.SetDock(explorerHeader, Dock.Top);
         explorerContent.Children.Add(explorerHeader);
@@ -217,6 +220,20 @@ public sealed class MainWindow : Window
         if (e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None) return;
         e.Handled = true;
         // Match the existing Open selected button for files and directories.
+        await OpenSelectedAsync();
+    }
+
+    private async void FileListOnDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        // Do not open the previously selected item if the user double-clicks empty space.
+        var item = (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
+        if (item is null) return;
+        var index = _fileList.IndexFromContainer(item);
+        if (index < 0 || index >= _entries.Count) return;
+
+        // The pointer target is authoritative, rather than SelectedIndex from a previous click.
+        _fileList.SelectedIndex = index;
+        e.Handled = true;
         await OpenSelectedAsync();
     }
 
@@ -433,7 +450,7 @@ public sealed class MainWindow : Window
         IME behavior and Unicode word motions still need work.
 
         File explorer: select with mouse or Up/Down arrows; press Enter
-        to open a file or enter a folder. 'Open selected' is optional.
+        or double-click a file or folder to open it. 'Open selected' is optional.
         """;
 
     private void Refresh()

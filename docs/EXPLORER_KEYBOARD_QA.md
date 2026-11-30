@@ -23,3 +23,17 @@ button remains an alternate route.
 Record OS version, GitHub Actions run ID, pass/fail for each item, and logs if any.
 These manual checks complement the source-level event-wiring regression tests
 and the automated C# suite. No real desktop test is implied until performed.
+
+## Double-click acceptance: Windows 11 and Manjaro
+
+1. Single-click a file: it is selected, but does **not** open.
+2. Double-click the file: that exact file opens in the editor.
+3. Single-click a folder: it is selected, but does **not** navigate.
+4. Double-click the folder: the explorer enters that folder; keyboard focus stays in the explorer.
+5. Double-click blank explorer space below entries while another file remains selected: **nothing opens**.
+6. Single-click one file, then double-click a different file: the **double-clicked file** opens, not the old selection.
+7. Confirm Enter and Open selected still work for both files and folders, including nested directories.
+8. With unsaved editor edits, double-click another file and verify no unsaved text is discarded.
+9. Verify Up/Down keyboard navigation and mouse scrolling still work after opening a directory.
+
+Record the exact GitHub build run ID and OS version. A passing source assertion alone is not GUI acceptance.
