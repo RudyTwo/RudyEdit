@@ -3,9 +3,11 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 using RudyVim.Core;
 
 namespace RudyVim.Desktop;
@@ -91,6 +93,11 @@ public sealed class MainWindow : Window
             FontSize = 13,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
+        // Handle Enter before a focused ListBoxItem can consume it.
+        // Arrow keys retain Avalonia's standard list navigation behavior.
+        _fileList.AddHandler(InputElement.KeyDownEvent, FileListOnKeyDown, RoutingStrategies.Tunnel);
+        // Mouse, touch, and pen gestures activate only the item actually double-tapped.
+        _fileList.DoubleTapped += FileListOnDoubleTapped;
         var explorerContent = new DockPanel();
         DockPanel.SetDock(explorerHeader, Dock.Top);
         explorerContent.Children.Add(explorerHeader);
@@ -208,6 +215,28 @@ public sealed class MainWindow : Window
         Refresh();
     }
 
+    private async void FileListOnKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None) return;
+        e.Handled = true;
+        // Match the existing Open selected button for files and directories.
+        await OpenSelectedAsync();
+    }
+
+    private async void FileListOnDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        // Do not open the previously selected item if the user double-clicks empty space.
+        var item = (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true);
+        if (item is null) return;
+        var index = _fileList.IndexFromContainer(item);
+        if (index < 0 || index >= _entries.Count) return;
+
+        // The pointer target is authoritative, rather than SelectedIndex from a previous click.
+        _fileList.SelectedIndex = index;
+        e.Handled = true;
+        await OpenSelectedAsync();
+    }
+
     private async Task OpenSelectedAsync()
     {
         if (_fileList.SelectedIndex < 0 || _fileList.SelectedIndex >= _entries.Count) return;
@@ -216,8 +245,13 @@ public sealed class MainWindow : Window
         {
             _directory = item.Path;
             RefreshExplorer();
+            // Keep keyboard navigation inside the explorer after entering a folder.
+            _fileList.SelectedIndex = _entries.Count > 0 ? 0 : -1;
+            _fileList.Focus();
+            return;
         }
-        else await OpenFileAsync(item.Path);
+
+        await OpenFileAsync(item.Path);
         _inputSurface.Focus();
     }
 
@@ -411,10 +445,12 @@ public sealed class MainWindow : Window
 
         Limitations: this is not full Neovim. No Vimscript, Lua plugins,
         LSP, tree-sitter, macros, buffers/tabs, registers, split panes,
-        syntax coloring or Neovim API yet. Unicode editing uses UTF-16
-        positions and needs grapheme-aware improvements.
+        syntax coloring or Neovim API yet. Columns use UTF-16 offsets;
+        text-element deletion and movement are protected, but complex
+        IME behavior and Unicode word motions still need work.
 
-        Open files from the explorer with 'Open selected'.
+        File explorer: select with mouse or Up/Down arrows; press Enter
+        or double-click a file or folder to open it. 'Open selected' is optional.
         """;
 
     private void Refresh()

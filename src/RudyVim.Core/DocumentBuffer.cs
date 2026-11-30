@@ -1,8 +1,11 @@
+using System.Globalization;
+
 namespace RudyVim.Core;
 
 /// <summary>
 /// Pure C# text-buffer implementation. It does not invoke Neovim, Vimscript or Lua.
-/// Cursor columns are UTF-16 offsets in this first milestone, not grapheme clusters.
+/// Columns remain UTF-16 offsets for interoperability, but cursor movement and character deletion
+/// respect Unicode text-element (grapheme-cluster) boundaries.
 /// </summary>
 public sealed class DocumentBuffer
 {
@@ -40,10 +43,51 @@ public sealed class DocumentBuffer
     public void MoveTo(int row, int column)
     {
         _row = Math.Clamp(row, 0, _lines.Count - 1);
-        _column = Math.Clamp(column, 0, _lines[_row].Length);
+        var line = _lines[_row];
+        _column = BoundaryAtOrBefore(line, Math.Clamp(column, 0, line.Length));
     }
 
-    public void MoveBy(int rows, int columns) => MoveTo(_row + rows, _column + columns);
+    /// <summary>
+    /// Moves vertically by line, then horizontally by Unicode text elements.
+    /// The public column remains a UTF-16 string offset, never the middle of a surrogate pair.
+    /// </summary>
+    public void MoveBy(int rows, int columns)
+    {
+        MoveTo(_row + rows, _column);
+        if (columns == 0) return;
+        var line = _lines[_row];
+        var starts = StringInfo.ParseCombiningCharacters(line);
+        var index = _column == line.Length ? starts.Length : Array.BinarySearch(starts, _column);
+        if (index < 0) index = Math.Max(0, ~index - 1);
+        var target = (int)Math.Clamp((long)index + columns, 0, starts.Length);
+        _column = target == starts.Length ? line.Length : starts[target];
+    }
+
+    private static int BoundaryAtOrBefore(string line, int column)
+    {
+        if (column <= 0 || column >= line.Length) return Math.Clamp(column, 0, line.Length);
+        var starts = StringInfo.ParseCombiningCharacters(line);
+        var index = Array.BinarySearch(starts, column);
+        return index >= 0 ? column : starts[Math.Max(0, ~index - 1)];
+    }
+
+    private static int NextBoundary(string line, int column)
+    {
+        if (column >= line.Length) return line.Length;
+        var starts = StringInfo.ParseCombiningCharacters(line);
+        var index = Array.BinarySearch(starts, column);
+        var next = index >= 0 ? index + 1 : ~index;
+        return next < starts.Length ? starts[next] : line.Length;
+    }
+
+    private static int PreviousBoundary(string line, int column)
+    {
+        if (column <= 0) return 0;
+        var starts = StringInfo.ParseCombiningCharacters(line);
+        var index = Array.BinarySearch(starts, column);
+        var previous = index >= 0 ? index - 1 : ~index - 1;
+        return previous >= 0 ? starts[previous] : 0;
+    }
 
     public void MoveWordForward()
     {
@@ -100,9 +144,12 @@ public sealed class DocumentBuffer
     {
         if (text.Length == 0) return;
         RecordChange();
-        foreach (var ch in text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n'))
+        var normalized = text.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n');
+        var elements = StringInfo.GetTextElementEnumerator(normalized);
+        while (elements.MoveNext())
         {
-            if (ch == '\n')
+            var element = elements.GetTextElement();
+            if (element == "\n")
             {
                 var line = _lines[_row];
                 _lines[_row] = line[.._column];
@@ -112,10 +159,14 @@ public sealed class DocumentBuffer
             }
             else
             {
-                _lines[_row] = _lines[_row].Insert(_column, ch.ToString());
-                _column++;
+                _lines[_row] = _lines[_row].Insert(_column, element);
+                _column += element.Length;
             }
         }
+        // An inserted combining mark can merge with a neighboring grapheme.
+        // Keep the caret on a valid boundary without moving it backwards.
+        if (BoundaryAtOrBefore(_lines[_row], _column) != _column)
+            _column = NextBoundary(_lines[_row], _column);
     }
 
     public void Backspace()
@@ -124,9 +175,9 @@ public sealed class DocumentBuffer
         RecordChange();
         if (_column > 0)
         {
-            _lines[_row] = _lines[_row].Remove(_column - 1, 1);
-            _column--;
-        }
+            var start = PreviousBoundary(_lines[_row], _column);
+            _lines[_row] = _lines[_row].Remove(start, _column - start);
+            _column = start;        }
         else
         {
             var lastLength = _lines[_row - 1].Length;
@@ -142,8 +193,8 @@ public sealed class DocumentBuffer
         if (_column < _lines[_row].Length)
         {
             RecordChange();
-            _lines[_row] = _lines[_row].Remove(_column, 1);
-        }
+            var end = NextBoundary(_lines[_row], _column);
+            _lines[_row] = _lines[_row].Remove(_column, end - _column);        }
         else if (_row + 1 < _lines.Count)
         {
             RecordChange();
@@ -197,7 +248,7 @@ public sealed class DocumentBuffer
         var b = first.CompareTo(second) <= 0 ? second : first;
         var text = Text;
         var start = OffsetOf(a);
-        var end = Math.Min(text.Length, OffsetOf(b) + (inclusive ? 1 : 0));
+        var end = Math.Max(start, RangeEndOffset(b, inclusive));
         return text[start..end];
     }
 
@@ -207,11 +258,23 @@ public sealed class DocumentBuffer
         var b = first.CompareTo(second) <= 0 ? second : first;
         var text = Text;
         var start = OffsetOf(a);
-        var end = Math.Min(text.Length, OffsetOf(b) + 1);
+        var end = Math.Max(start, RangeEndOffset(b, true));
         if (end <= start) return;
         RecordChange();
         _lines = ToLines(text.Remove(start, end - start));
         MoveTo(a.Row, a.Column);
+    }
+
+    /// <summary>Offset after the selected character, treating a text element as indivisible.</summary>
+    private int RangeEndOffset(Position p, bool inclusive)
+    {
+        var row = Math.Clamp(p.Row, 0, _lines.Count - 1);
+        var line = _lines[row];
+        var column = BoundaryAtOrBefore(line, Math.Clamp(p.Column, 0, line.Length));
+        var offset = OffsetOf(new Position(row, column));
+        if (!inclusive) return offset;
+        if (column < line.Length) return offset + NextBoundary(line, column) - column;
+        return offset + (row < _lines.Count - 1 ? 1 : 0);
     }
 
     public int OffsetOf(Position p)
@@ -219,7 +282,8 @@ public sealed class DocumentBuffer
         var row = Math.Clamp(p.Row, 0, _lines.Count - 1);
         var offset = 0;
         for (var i = 0; i < row; i++) offset += _lines[i].Length + 1;
-        return offset + Math.Clamp(p.Column, 0, _lines[row].Length);
+        var column = Math.Clamp(p.Column, 0, _lines[row].Length);
+        return offset + BoundaryAtOrBefore(_lines[row], column);
     }
 
     public bool Undo()

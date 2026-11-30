@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace RudyVim.Core;
 
 public enum EditorMode { Normal, Insert, Visual, Command, Search }
@@ -42,30 +44,35 @@ public sealed class EditorEngine
 
     public EditorAction InputText(string text)
     {
-        foreach (var ch in text)
+        // Avalonia TextInput may deliver a whole emoji or composed character at once.
+        // Never split such an element into surrogate code units before editing.
+        var elements = StringInfo.GetTextElementEnumerator(text);
+        while (elements.MoveNext())
         {
-            if (char.IsControl(ch) && ch is not '\t' and not '\n') continue;
+            var element = elements.GetTextElement();
+            if (element.Length == 1 && char.IsControl(element[0]) && element[0] is not '\t' and not '\n') continue;
             switch (Mode)
             {
                 case EditorMode.Insert:
                     // Mimics Rudy's 'ii' exit mapping (no timeout in this prototype).
-                    if (ch == 'i' && _justInsertedI)
+                    if (element == "i" && _justInsertedI)
                     {
                         Buffer.Backspace();
                         Mode = EditorMode.Normal;
                         _justInsertedI = false;
                         break;
                     }
-                    Buffer.InsertText(ch.ToString());
-                    _justInsertedI = ch == 'i';
+                    Buffer.InsertText(element);
+                    _justInsertedI = element == "i";
                     break;
                 case EditorMode.Command:
                 case EditorMode.Search:
-                    CommandText += ch;
+                    CommandText += element;
                     break;
                 case EditorMode.Normal:
                 case EditorMode.Visual:
-                    HandleNormalChar(ch);
+                    // Vim commands in this prototype are individual ASCII keys.
+                    if (element.Length == 1) HandleNormalChar(element[0]);
                     break;
             }
         }
